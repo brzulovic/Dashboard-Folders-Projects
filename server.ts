@@ -24,7 +24,7 @@ function ensureProjectsRoot() {
       dir: 'projet-alpha',
       meta: {
         name: 'Projet Alpha',
-        description: 'Refonte complète du portail client et API GraphQL',
+        description: 'Refonte complète du portail client [Figma](https://figma.com) ![Preview](https://picsum.photos/seed/alpha/80/50)',
         notes: 'En attente du brief final du client pour le design system.',
         status: 'active',
         tags: ['web', 'client', 'graphql'],
@@ -40,7 +40,7 @@ function ensureProjectsRoot() {
       dir: 'refonte-ecommerce',
       meta: {
         name: 'Refonte E-Commerce',
-        description: 'Migration panier et checkout vers Stripe Elements',
+        description: 'Migration panier et checkout vers Stripe [Dashboard](https://stripe.com) ![Stripe](https://picsum.photos/seed/stripe/80/50)',
         notes: 'Release prévue pour le 15 du mois prochain.',
         status: 'active',
         tags: ['ecommerce', 'stripe', 'react'],
@@ -56,7 +56,7 @@ function ensureProjectsRoot() {
       dir: 'api-backend-go',
       meta: {
         name: 'API Microservices Go',
-        description: 'Service d’authentification JWT et passerelle gRPC',
+        description: 'Service d’authentification JWT [Spécifications](https://github.com) ![Go](https://picsum.photos/seed/go/80/50)',
         notes: 'Optimisation de la mémoire en cours.',
         status: 'paused',
         tags: ['backend', 'go', 'grpc'],
@@ -72,7 +72,7 @@ function ensureProjectsRoot() {
       dir: 'design-system',
       meta: {
         name: 'Design System UI',
-        description: 'Bibliothèque de composants accesibles Tailwind + Radix',
+        description: 'Bibliothèque de composants [Storybook](https://storybook.js.org) ![UI](https://picsum.photos/seed/ui/80/50)',
         notes: '',
         status: 'active',
         tags: ['ui', 'design', 'tailwind'],
@@ -88,7 +88,7 @@ function ensureProjectsRoot() {
       dir: 'scripts-python',
       meta: {
         name: 'Scripts Automatisation',
-        description: 'Extraction de données et génération de rapports PDF',
+        description: 'Extraction de données [Rapports](https://jupyter.org) ![Python](https://picsum.photos/seed/python/80/50)',
         notes: 'Exécution quotidienne par cron.',
         status: 'idea',
         tags: ['python', 'automation', 'data'],

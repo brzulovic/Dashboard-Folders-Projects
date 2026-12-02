@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Save, Trash2, Pin, Tag, FileText, Folder, Sparkles, ExternalLink, AlertCircle } from 'lucide-react';
+import { X, Save, Trash2, Pin, Tag, FileText, Folder, Sparkles, ExternalLink, AlertCircle, Smile } from 'lucide-react';
 
 interface DetailPaneProps {
   currentPath: string;
@@ -8,11 +8,22 @@ interface DetailPaneProps {
   onOpenFile: (filePath: string) => void;
 }
 
+const EXTENDED_EMOJIS = [
+  '🚀', '💻', '📊', '🎨', '⚡', '🛒', '📱', '🌐', 
+  '🔒', '🛠️', '💡', '🤖', '📁', '🔥', '☕', '🎮', 
+  '📦', '📈', '📝', '⭐', '🧪', '⚙️', '🎯', '🔮',
+  '🐳', '🐧', '🍎', '🍓', '📂', '📚', '✏️', '📌',
+  '🔑', '🏷️', '📢', '🔔', '💬', '👥', '👤', '🛡️',
+  '🔍', '⏱️', '📅', '🏆', '🥇', '💡', '💬', '💬',
+  '🌐', '🌍', '🏠', '🏗️', '🧩', '⚡', '💡', '🔥'
+];
+
 export default function DetailPane({ currentPath, onClose, onRefresh, onOpenFile }: DetailPaneProps) {
   const [folderData, setFolderData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
   // Form fields
   const [name, setName] = useState('');
@@ -233,15 +244,44 @@ export default function DetailPane({ currentPath, onClose, onRefresh, onOpenFile
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">Icône (Emoji)</label>
+                <div className="relative">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-medium text-slate-300">Icône (Emoji)</label>
+                    <button
+                      type="button"
+                      onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                      className="text-[11px] text-indigo-400 hover:text-indigo-300 flex items-center gap-1"
+                    >
+                      <Smile size={12} /> Choisir ({EXTENDED_EMOJIS.length})
+                    </button>
+                  </div>
                   <input
                     type="text"
                     value={icon}
                     onChange={(e) => setIcon(e.target.value)}
                     className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 text-center focus:outline-none focus:border-indigo-500"
                   />
+
+                  {/* Expanded Emoji Picker Popup */}
+                  {showEmojiPicker && (
+                    <div className="absolute left-0 top-16 z-20 w-72 p-3 bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl grid grid-cols-8 gap-1.5 backdrop-blur-md max-h-56 overflow-y-auto custom-scrollbar">
+                      {EXTENDED_EMOJIS.map((em, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => {
+                            setIcon(em);
+                            setShowEmojiPicker(false);
+                          }}
+                          className="w-7 h-7 rounded-lg hover:bg-slate-700 flex items-center justify-center text-base transition-colors"
+                        >
+                          {em}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
+
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1">Statut</label>
                   <select

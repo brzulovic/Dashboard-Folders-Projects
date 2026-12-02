@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pin, ArrowRight, ArrowLeft, Plus, Folder, Sparkles } from 'lucide-react';
+import { Pin, ArrowRight, ArrowLeft, Plus, Folder, Sparkles, FileText } from 'lucide-react';
+import MarkdownText from './MarkdownText';
 
 interface ProjectNode {
   name: string;
@@ -7,6 +8,7 @@ interface ProjectNode {
   hasMeta: boolean;
   title: string;
   description: string;
+  notes?: string;
   icon: string;
   bgcolor: string;
   fgcolor: string;
@@ -24,6 +26,7 @@ interface KanbanBoardProps {
   onCreateMeta: (path: string, e: React.MouseEvent) => void;
   onUpdateKanban: (path: string, newKanban: string) => void;
   searchQuery: string;
+  selectedTags: string[];
 }
 
 const COLUMNS = [
@@ -40,8 +43,8 @@ export default function KanbanBoard({
   onCreateMeta,
   onUpdateKanban,
   searchQuery,
+  selectedTags,
 }: KanbanBoardProps) {
-  // Flatten all nodes from tree
   const projects: ProjectNode[] = [];
 
   function collectProjects(node: ProjectNode) {
@@ -60,9 +63,11 @@ export default function KanbanBoard({
     collectProjects(tree);
   }
 
-  // Filter projects by search query and kanban !== 'off'
   const filteredProjects = projects.filter((p) => {
     if (p.kanban === 'off') return false;
+    const matchTag = selectedTags.length === 0 || p.tags.some((t) => selectedTags.includes(t));
+    if (!matchTag) return false;
+
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -106,7 +111,7 @@ export default function KanbanBoard({
                     <div
                       key={project.path}
                       onClick={() => onSelectPath(project.path)}
-                      className="group relative rounded-xl p-4 transition-all duration-200 cursor-pointer flex flex-col justify-between border shadow-md hover:shadow-xl hover:-translate-y-0.5"
+                      className="group relative rounded-xl p-4 transition-all duration-200 cursor-pointer flex flex-col justify-between border shadow-md hover:shadow-xl hover:-translate-y-0.5 overflow-hidden"
                       style={
                         !isUnconfigured
                           ? {
@@ -122,25 +127,38 @@ export default function KanbanBoard({
                       }
                     >
                       <div className="flex items-start justify-between gap-2 mb-2">
-                        <div className="flex items-center space-x-2.5">
-                          <span className="text-xl">{project.icon || '📁'}</span>
-                          <h4 className="font-semibold text-sm leading-tight line-clamp-1">
+                        <div className="flex items-center space-x-2.5 min-w-0">
+                          <span className="text-xl shrink-0">{project.icon || '📁'}</span>
+                          <h4 className="font-semibold text-sm leading-tight truncate">
                             {project.title || project.name}
                           </h4>
                         </div>
                         {project.pinned && <Pin size={12} className="text-amber-400 shrink-0" />}
                       </div>
 
-                      <p className="text-xs opacity-80 line-clamp-2 my-1.5 leading-relaxed">
-                        {project.description || 'Aucune description.'}
-                      </p>
+                      <div className="text-xs opacity-80 line-clamp-2 my-1.5 leading-relaxed min-w-0">
+                        <MarkdownText content={project.description || 'Aucune description.'} />
+                      </div>
+
+                      {/* Memo Badge if notes exist */}
+                      {project.notes && (
+                        <div className="my-1.5 max-w-full overflow-hidden">
+                          <span
+                            title={project.notes}
+                            className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded bg-black/30 text-[10px] font-medium opacity-90 cursor-help max-w-full truncate"
+                          >
+                            <FileText size={10} className="text-amber-400 shrink-0" />
+                            <span className="truncate">Mémo : {project.notes}</span>
+                          </span>
+                        </div>
+                      )}
 
                       {/* Tags */}
-                      <div className="flex flex-wrap gap-1 my-2">
+                      <div className="flex flex-wrap gap-1 my-2 overflow-hidden">
                         {project.tags && project.tags.slice(0, 2).map((tag) => (
                           <span
                             key={tag}
-                            className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-black/20"
+                            className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-black/20 truncate"
                           >
                             #{tag}
                           </span>
@@ -148,18 +166,18 @@ export default function KanbanBoard({
                       </div>
 
                       {/* Footer Actions / Column Switcher */}
-                      <div className="pt-2 mt-2 border-t border-white/10 flex items-center justify-between text-[11px]">
+                      <div className="pt-2 mt-2 border-t border-white/10 flex items-center justify-between text-[11px] min-w-0">
                         {isUnconfigured ? (
                           <button
                             type="button"
                             onClick={(e) => onCreateMeta(project.path, e)}
-                            className="px-2 py-1 rounded bg-indigo-600 text-white font-medium flex items-center space-x-1 hover:bg-indigo-500"
+                            className="px-2 py-1 rounded bg-indigo-600 text-white font-medium flex items-center space-x-1 hover:bg-indigo-500 shrink-0"
                           >
                             <Plus size={12} />
                             <span>Configurer</span>
                           </button>
                         ) : (
-                          <div className="flex items-center space-x-1 opacity-75 group-hover:opacity-100 w-full justify-between">
+                          <div className="flex items-center space-x-1 opacity-75 group-hover:opacity-100 w-full justify-between min-w-0">
                             <select
                               value={project.kanban || 'todo'}
                               onChange={(e) => {
@@ -167,7 +185,7 @@ export default function KanbanBoard({
                                 onUpdateKanban(project.path, e.target.value);
                               }}
                               onClick={(e) => e.stopPropagation()}
-                              className="bg-black/30 border border-white/10 rounded px-1.5 py-0.5 text-[10px] text-white focus:outline-none cursor-pointer"
+                              className="bg-black/30 border border-white/10 rounded px-1.5 py-0.5 text-[10px] text-white focus:outline-none cursor-pointer shrink-0"
                             >
                               <option value="backlog" className="bg-slate-900 text-white">Backlog</option>
                               <option value="todo" className="bg-slate-900 text-white">À faire</option>
@@ -177,7 +195,7 @@ export default function KanbanBoard({
                               <option value="off" className="bg-slate-900 text-white">Masquer Kanban</option>
                             </select>
 
-                            <span className="font-mono opacity-60 text-[10px]">{project.name}</span>
+                            <span className="font-mono opacity-60 text-[10px] truncate">{project.name}</span>
                           </div>
                         )}
                       </div>
