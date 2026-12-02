@@ -163,14 +163,27 @@ function resolveSafePath(userPath: string): { safePath?: string; error?: string;
   try {
     const cleanPath = (userPath || '').replace(/^\/+/, '');
     
-    // Check against all root paths
+    if (!cleanPath) {
+      return { safePath: rootPaths[0] };
+    }
+
     for (const rootPath of rootPaths) {
-      const resolved = path.resolve(rootPath, cleanPath);
+      const rootBase = path.basename(rootPath);
+      
+      let targetRel = cleanPath;
+      if (cleanPath === rootBase) {
+        return { safePath: rootPath };
+      }
+      if (cleanPath.startsWith(rootBase + '/')) {
+        targetRel = cleanPath.substring(rootBase.length + 1);
+      }
+
+      const resolved = path.resolve(rootPath, targetRel);
       let realRoot: string;
       let realResolved: string;
       try {
         realRoot = fs.realpathSync(rootPath);
-        realResolved = fs.existsSync(resolved) ? fs.realpathSync(resolved) : path.resolve(realRoot, cleanPath);
+        realResolved = fs.existsSync(resolved) ? fs.realpathSync(resolved) : path.resolve(realRoot, targetRel);
       } catch {
         realRoot = rootPath;
         realResolved = resolved;
@@ -270,8 +283,8 @@ function readFolderMeta(dirPath: string, relPath: string) {
   };
 }
 
-// Scan tree recursively for a given root path
-function buildTreeForRoot(currentDir: string, relPath: string = '', maxDepth: number = 10, currentDepth: number = 0): any {
+// Scan tree recursively for a given directory up to depth 16
+function buildTreeForRoot(currentDir: string, relPath: string = '', maxDepth: number = 16, currentDepth: number = 0): any {
   const folderName = path.basename(currentDir) || 'root';
   const metaInfo = readFolderMeta(currentDir, relPath);
 
@@ -319,25 +332,17 @@ function buildTreeForRoot(currentDir: string, relPath: string = '', maxDepth: nu
   };
 }
 
-// Build master tree aggregating all rootPaths
-function buildMasterTree(depth: number = 10): any {
+// Build master tree treating each rootPath as a top-level folder node
+function buildMasterTree(depth: number = 16): any {
   const allChildren: any[] = [];
 
   for (const rootPath of rootPaths) {
     if (fs.existsSync(rootPath)) {
       try {
-        const rootEntries = fs.readdirSync(rootPath, { withFileTypes: true });
-        for (const entry of rootEntries) {
-          if (isExcluded(entry.name)) continue;
-          const entryAbs = path.join(rootPath, entry.name);
-          const entryRel = entry.name;
-
-          if (entry.isDirectory()) {
-            const subTree = buildTreeForRoot(entryAbs, entryRel, depth, 0);
-            if (!subTree.hidden) {
-              allChildren.push(subTree);
-            }
-          }
+        const rootBaseName = path.basename(rootPath);
+        const subTree = buildTreeForRoot(rootPath, rootBaseName, depth, 0);
+        if (subTree && !subTree.hidden) {
+          allChildren.push(subTree);
         }
       } catch {}
     }
@@ -382,7 +387,9 @@ watcher.on('all', (event, filePath) => {
   let rel = filePath;
   for (const rp of rootPaths) {
     if (filePath.startsWith(rp)) {
-      rel = path.relative(rp, filePath);
+      const rootBase = path.basename(rp);
+      const sub = path.relative(rp, filePath);
+      rel = sub ? path.join(rootBase, sub) : rootBase;
       break;
     }
   }
@@ -400,7 +407,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.get('/api/tree', (req, res) => {
-  const depth = req.query.depth ? parseInt(req.query.depth as string, 10) : 10;
+  const depth = req.query.depth ? parseInt(req.query.depth as string, 10) : 16;
   try {
     const masterTree = buildMasterTree(depth);
     res.json(masterTree);
@@ -421,7 +428,9 @@ app.get('/api/folder/*', (req, res) => {
   }
 
   try {
-    const info = buildTreeForRoot(validation.safePath, subPath, 1, 0);
+    // Determine relPath for validation
+    let relPath = subPath;
+    const info = buildTreeForRoot(validation.safePath, relPath, 16, 0);
     res.json(info);
   } catch (e: any) {
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: e.message } });
@@ -604,7 +613,7 @@ app.get('/api/search', (req, res) => {
   }
 
   try {
-    const masterTree = buildMasterTree(8);
+    const masterTree = buildMasterTree(16);
     const results: any[] = [];
 
     function searchNode(node: any) {
