@@ -8,22 +8,23 @@ services:
     user: "${UID:-1000}:${GID:-1000}"
     volumes:
       - "${PROJECTS_DIRS:-./projects}:/projects:rw"
+      - "${DOCKER_DIR:-./docker}:/docker:rw"
     environment:
       - PORT=4310
       - HOSTNAME=0.0.0.0
-      - PROJECTS_DIRS=/projects
+      - PROJECTS_DIRS=/projects /docker
       - CHOKIDAR_USEPOLLING=${CHOKIDAR_USEPOLLING:-0}
       - TZ=Europe/Paris
       - NEXT_TELEMETRY_DISABLED=1
     deploy:
       resources:
         limits:
-          memory: 512M
+          memory: 1G
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4310/api/health"]
       interval: 30s
       timeout: 5s
-      start-period: 15s
+      # start-period: 15s
       retries: 3
     logging:
       driver: "json-file"
