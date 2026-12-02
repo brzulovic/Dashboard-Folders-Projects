@@ -9,14 +9,27 @@ const app = express();
 app.use(express.json());
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
-const PROJECTS_ROOT = process.env.PROJECTS_ROOT
-  ? path.resolve(process.env.PROJECTS_ROOT)
-  : path.resolve(process.cwd(), 'projects');
 
-// Ensure PROJECTS_ROOT exists and create sample projects if empty
-function ensureProjectsRoot() {
-  if (!fs.existsSync(PROJECTS_ROOT)) {
-    fs.mkdirSync(PROJECTS_ROOT, { recursive: true });
+// Parse PROJECTS_DIRS (comma or space separated list of paths)
+const PROJECTS_DIRS_ENV = process.env.PROJECTS_DIRS || process.env.PROJECTS_ROOT || path.resolve(process.cwd(), 'projects');
+const rootPaths = PROJECTS_DIRS_ENV
+  .split(/[,;\s]+/)
+  .filter(Boolean)
+  .map((p) => path.resolve(p.trim()));
+
+// Ensure root paths exist and create sample projects in the first one if empty
+function ensureProjectsRoots() {
+  for (const rootPath of rootPaths) {
+    if (!fs.existsSync(rootPath)) {
+      try {
+        fs.mkdirSync(rootPath, { recursive: true });
+      } catch {}
+    }
+  }
+
+  const primaryRoot = rootPaths[0] || path.resolve(process.cwd(), 'projects');
+  if (!fs.existsSync(primaryRoot)) {
+    fs.mkdirSync(primaryRoot, { recursive: true });
   }
 
   const sampleProjects = [
@@ -27,6 +40,7 @@ function ensureProjectsRoot() {
         description: 'Refonte complète du portail client [Figma](https://figma.com) ![Preview](https://picsum.photos/seed/alpha/80/50)',
         notes: 'En attente du brief final du client pour le design system.',
         status: 'active',
+        kanban: 'in_progress',
         tags: ['web', 'client', 'graphql'],
         icon: '🚀',
         bgcolor: '#1e293b',
@@ -43,6 +57,7 @@ function ensureProjectsRoot() {
         description: 'Migration panier et checkout vers Stripe [Dashboard](https://stripe.com) ![Stripe](https://picsum.photos/seed/stripe/80/50)',
         notes: 'Release prévue pour le 15 du mois prochain.',
         status: 'active',
+        kanban: 'todo',
         tags: ['ecommerce', 'stripe', 'react'],
         icon: '🛒',
         bgcolor: '#0f172a',
@@ -59,6 +74,7 @@ function ensureProjectsRoot() {
         description: 'Service d’authentification JWT [Spécifications](https://github.com) ![Go](https://picsum.photos/seed/go/80/50)',
         notes: 'Optimisation de la mémoire en cours.',
         status: 'paused',
+        kanban: 'review',
         tags: ['backend', 'go', 'grpc'],
         icon: '⚡',
         bgcolor: '#0284c7',
@@ -75,6 +91,7 @@ function ensureProjectsRoot() {
         description: 'Bibliothèque de composants [Storybook](https://storybook.js.org) ![UI](https://picsum.photos/seed/ui/80/50)',
         notes: '',
         status: 'active',
+        kanban: 'done',
         tags: ['ui', 'design', 'tailwind'],
         icon: '🎨',
         bgcolor: '#7c3aed',
@@ -91,6 +108,7 @@ function ensureProjectsRoot() {
         description: 'Extraction de données [Rapports](https://jupyter.org) ![Python](https://picsum.photos/seed/python/80/50)',
         notes: 'Exécution quotidienne par cron.',
         status: 'idea',
+        kanban: 'backlog',
         tags: ['python', 'automation', 'data'],
         icon: '🐍',
         bgcolor: '#047857',
@@ -102,22 +120,23 @@ function ensureProjectsRoot() {
     },
   ];
 
-  const entries = fs.readdirSync(PROJECTS_ROOT);
-  if (entries.length === 0) {
-    for (const sample of sampleProjects) {
-      const p = path.join(PROJECTS_ROOT, sample.dir);
-      if (!fs.existsSync(p)) {
-        fs.mkdirSync(p, { recursive: true });
-        // Write _meta.md
-        const frontmatterStr = matter.stringify(sample.readme, sample.meta);
-        fs.writeFileSync(path.join(p, '_meta.md'), frontmatterStr, 'utf-8');
-        fs.writeFileSync(path.join(p, 'README.md'), sample.readme, 'utf-8');
+  try {
+    const entries = fs.readdirSync(primaryRoot);
+    if (entries.length === 0) {
+      for (const sample of sampleProjects) {
+        const p = path.join(primaryRoot, sample.dir);
+        if (!fs.existsSync(p)) {
+          fs.mkdirSync(p, { recursive: true });
+          const frontmatterStr = matter.stringify(sample.readme, sample.meta);
+          fs.writeFileSync(path.join(p, '_meta.md'), frontmatterStr, 'utf-8');
+          fs.writeFileSync(path.join(p, 'README.md'), sample.readme, 'utf-8');
+        }
       }
     }
-  }
+  } catch {}
 }
 
-ensureProjectsRoot();
+ensureProjectsRoots();
 
 // Helper: FNV-1a hash for deterministic colors
 function fnv1aHash(str: string): number {
@@ -139,24 +158,30 @@ function getDerivedColors(relPath: string) {
   };
 }
 
-// Security check: ensure path is within PROJECTS_ROOT
+// Security check: ensure path is within any of the rootPaths
 function resolveSafePath(userPath: string): { safePath?: string; error?: string; code?: string } {
   try {
     const cleanPath = (userPath || '').replace(/^\/+/, '');
-    const resolved = path.resolve(PROJECTS_ROOT, cleanPath);
-    const realRoot = fs.realpathSync(PROJECTS_ROOT);
     
-    let realResolved: string;
-    try {
-      realResolved = fs.existsSync(resolved) ? fs.realpathSync(resolved) : path.resolve(realRoot, cleanPath);
-    } catch {
-      realResolved = resolved;
+    // Check against all root paths
+    for (const rootPath of rootPaths) {
+      const resolved = path.resolve(rootPath, cleanPath);
+      let realRoot: string;
+      let realResolved: string;
+      try {
+        realRoot = fs.realpathSync(rootPath);
+        realResolved = fs.existsSync(resolved) ? fs.realpathSync(resolved) : path.resolve(realRoot, cleanPath);
+      } catch {
+        realRoot = rootPath;
+        realResolved = resolved;
+      }
+
+      if (realResolved.startsWith(realRoot)) {
+        return { safePath: resolved };
+      }
     }
 
-    if (!realResolved.startsWith(realRoot)) {
-      return { error: 'Path outside root directory', code: 'PATH_OUTSIDE_ROOT' };
-    }
-    return { safePath: resolved };
+    return { error: 'Path outside root directories', code: 'PATH_OUTSIDE_ROOT' };
   } catch (e: any) {
     return { error: e.message || 'Invalid path', code: 'INVALID_PATH' };
   }
@@ -193,7 +218,6 @@ function readFolderMeta(dirPath: string, relPath: string) {
     }
   }
 
-  // Fallback description from README if missing
   let readmeDesc = '';
   if (fs.existsSync(readmePath)) {
     try {
@@ -217,12 +241,11 @@ function readFolderMeta(dirPath: string, relPath: string) {
   const fgcolor = meta.fgcolor || derived.fgcolor;
   const colorSource = meta.bgcolor ? 'frontmatter' : 'derived';
   const status = meta.status || 'active';
+  const kanban = meta.kanban || (status === 'paused' ? 'paused' : status === 'archived' ? 'done' : 'todo');
   const tags = Array.isArray(meta.tags) ? meta.tags : [];
   const pinned = !!meta.pinned;
   const order = typeof meta.order === 'number' ? meta.order : 0;
   const hidden = !!meta.hidden;
-
-  const kanban = meta.kanban || (status === 'paused' ? 'paused' : status === 'archived' ? 'done' : 'todo');
 
   return {
     name: folderName,
@@ -247,8 +270,8 @@ function readFolderMeta(dirPath: string, relPath: string) {
   };
 }
 
-// Scan tree recursively
-function buildTree(currentDir: string, relPath: string = '', maxDepth: number = 10, currentDepth: number = 0): any {
+// Scan tree recursively for a given root path
+function buildTreeForRoot(currentDir: string, relPath: string = '', maxDepth: number = 10, currentDepth: number = 0): any {
   const folderName = path.basename(currentDir) || 'root';
   const metaInfo = readFolderMeta(currentDir, relPath);
 
@@ -265,7 +288,7 @@ function buildTree(currentDir: string, relPath: string = '', maxDepth: number = 
         const entryAbs = path.join(currentDir, entry.name);
 
         if (entry.isDirectory()) {
-          const subTree = buildTree(entryAbs, entryRel, maxDepth, currentDepth + 1);
+          const subTree = buildTreeForRoot(entryAbs, entryRel, maxDepth, currentDepth + 1);
           if (!subTree.hidden) {
             children.push(subTree);
           }
@@ -282,7 +305,6 @@ function buildTree(currentDir: string, relPath: string = '', maxDepth: number = 
     } catch {}
   }
 
-  // Sort children: pinned first, then order, then alphabetical
   children.sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
     if (a.order !== b.order) return a.order - b.order;
@@ -297,6 +319,48 @@ function buildTree(currentDir: string, relPath: string = '', maxDepth: number = 
   };
 }
 
+// Build master tree aggregating all rootPaths
+function buildMasterTree(depth: number = 10): any {
+  const allChildren: any[] = [];
+
+  for (const rootPath of rootPaths) {
+    if (fs.existsSync(rootPath)) {
+      try {
+        const rootEntries = fs.readdirSync(rootPath, { withFileTypes: true });
+        for (const entry of rootEntries) {
+          if (isExcluded(entry.name)) continue;
+          const entryAbs = path.join(rootPath, entry.name);
+          const entryRel = entry.name;
+
+          if (entry.isDirectory()) {
+            const subTree = buildTreeForRoot(entryAbs, entryRel, depth, 0);
+            if (!subTree.hidden) {
+              allChildren.push(subTree);
+            }
+          }
+        }
+      } catch {}
+    }
+  }
+
+  allChildren.sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    if (a.order !== b.order) return a.order - b.order;
+    return a.title.localeCompare(b.title, 'fr');
+  });
+
+  return {
+    name: 'root',
+    path: '',
+    hasMeta: false,
+    title: 'Racine',
+    description: 'Toutes les racines de projets',
+    icon: '🏠',
+    children: allChildren,
+    files: [],
+  };
+}
+
 // SSE Clients
 let sseClients: any[] = [];
 
@@ -306,46 +370,45 @@ function broadcastEvent(event: string, data: any) {
   }
 }
 
-// Chokidar watcher for real-time updates
-const watcher = chokidar.watch(PROJECTS_ROOT, {
-  ignored: /(^|[/\\])\../, // ignore dotfiles
+// Chokidar watcher for all rootPaths
+const watcher = chokidar.watch(rootPaths, {
+  ignored: /(^|[/\\])\../,
   persistent: true,
   ignoreInitial: true,
   usePolling: process.env.CHOKIDAR_USEPOLLING === '1',
 });
 
 watcher.on('all', (event, filePath) => {
-  const rel = path.relative(PROJECTS_ROOT, filePath);
+  let rel = filePath;
+  for (const rp of rootPaths) {
+    if (filePath.startsWith(rp)) {
+      rel = path.relative(rp, filePath);
+      break;
+    }
+  }
   broadcastEvent('folder:updated', { event, path: rel });
 });
 
 // --- API ROUTES ---
 
-// Health
 app.get('/api/health', (req, res) => {
-  if (!fs.existsSync(PROJECTS_ROOT)) {
-    return res.status(503).json({ ok: false, root: PROJECTS_ROOT, uptime: process.uptime(), error: 'ROOT_NOT_FOUND' });
+  const ok = rootPaths.some((rp) => fs.existsSync(rp));
+  if (!ok) {
+    return res.status(503).json({ ok: false, roots: rootPaths, uptime: process.uptime(), error: 'ROOTS_NOT_FOUND' });
   }
-  res.json({ ok: true, root: PROJECTS_ROOT, uptime: process.uptime() });
+  res.json({ ok: true, roots: rootPaths, uptime: process.uptime() });
 });
 
-// Tree
 app.get('/api/tree', (req, res) => {
   const depth = req.query.depth ? parseInt(req.query.depth as string, 10) : 10;
-  const validation = resolveSafePath('');
-  if (validation.error) {
-    return res.status(403).json({ error: { code: validation.code, message: validation.error } });
-  }
-
   try {
-    const tree = buildTree(PROJECTS_ROOT, '', depth, 0);
-    res.json(tree);
+    const masterTree = buildMasterTree(depth);
+    res.json(masterTree);
   } catch (e: any) {
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: e.message } });
   }
 });
 
-// Folder detail
 app.get('/api/folder/*', (req, res) => {
   const subPath = (req.params as Record<string, string>)[0] || '';
   const validation = resolveSafePath(subPath);
@@ -358,14 +421,13 @@ app.get('/api/folder/*', (req, res) => {
   }
 
   try {
-    const info = buildTree(validation.safePath, subPath, 1, 0);
+    const info = buildTreeForRoot(validation.safePath, subPath, 1, 0);
     res.json(info);
   } catch (e: any) {
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: e.message } });
   }
 });
 
-// Read meta
 app.get('/api/meta/*', (req, res) => {
   const subPath = (req.params as Record<string, string>)[0] || '';
   const validation = resolveSafePath(subPath);
@@ -381,7 +443,6 @@ app.get('/api/meta/*', (req, res) => {
   res.json(metaInfo);
 });
 
-// Create meta (+)
 app.post('/api/meta/*', (req, res) => {
   const subPath = (req.params as Record<string, string>)[0] || '';
   const validation = resolveSafePath(subPath);
@@ -421,6 +482,7 @@ app.post('/api/meta/*', (req, res) => {
     name: folderName,
     description: readmeDesc || `Projet ${folderName}`,
     status: 'active',
+    kanban: 'todo',
     tags: [],
     icon: folderName.charAt(0).toUpperCase(),
     pinned: false,
@@ -429,9 +491,8 @@ app.post('/api/meta/*', (req, res) => {
   };
 
   const fileContent = matter.stringify(readmeBody || '# ' + folderName, defaultMeta);
-  
-  // Atomic write (.tmp + rename)
   const tmpPath = `${metaFilePath}.${Date.now()}.tmp`;
+
   try {
     fs.writeFileSync(tmpPath, fileContent, 'utf-8');
     fs.renameSync(tmpPath, metaFilePath);
@@ -443,7 +504,6 @@ app.post('/api/meta/*', (req, res) => {
   }
 });
 
-// Patch meta
 app.patch('/api/meta/*', (req, res) => {
   const subPath = (req.params as Record<string, string>)[0] || '';
   const validation = resolveSafePath(subPath);
@@ -487,7 +547,6 @@ app.patch('/api/meta/*', (req, res) => {
   }
 });
 
-// Delete meta
 app.delete('/api/meta/*', (req, res) => {
   const subPath = (req.params as Record<string, string>)[0] || '';
   const backup = req.query.backup === '1';
@@ -514,13 +573,11 @@ app.delete('/api/meta/*', (req, res) => {
   }
 });
 
-// Rescan
 app.post('/api/scan', (req, res) => {
   broadcastEvent('scan:done', { timestamp: Date.now() });
   res.json({ ok: true, timestamp: Date.now() });
 });
 
-// SSE Events
 app.get('/api/events', (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -528,10 +585,8 @@ app.get('/api/events', (req, res) => {
   res.flushHeaders();
 
   res.write(`event: hello\ndata: ${JSON.stringify({ ok: true })}\n\n`);
-
   sseClients.push(res);
 
-  // Heartbeat every 15s
   const hb = setInterval(() => {
     res.write(`event: heartbeat\ndata: ${JSON.stringify({ time: Date.now() })}\n\n`);
   }, 15000);
@@ -542,7 +597,6 @@ app.get('/api/events', (req, res) => {
   });
 });
 
-// Search transversale
 app.get('/api/search', (req, res) => {
   const q = ((req.query.q as string) || '').toLowerCase().trim();
   if (!q) {
@@ -550,7 +604,7 @@ app.get('/api/search', (req, res) => {
   }
 
   try {
-    const rootTree = buildTree(PROJECTS_ROOT, '', 8, 0);
+    const masterTree = buildMasterTree(8);
     const results: any[] = [];
 
     function searchNode(node: any) {
@@ -578,14 +632,13 @@ app.get('/api/search', (req, res) => {
       }
     }
 
-    searchNode(rootTree);
+    searchNode(masterTree);
     res.json({ results });
   } catch (e: any) {
     res.status(500).json({ error: { code: 'SEARCH_FAILED', message: e.message } });
   }
 });
 
-// File content view
 app.get('/api/file/*', (req, res) => {
   const subPath = (req.params as Record<string, string>)[0] || '';
   const validation = resolveSafePath(subPath);
@@ -610,7 +663,6 @@ app.get('/api/file/*', (req, res) => {
   }
 });
 
-// Vite middleware in development
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
@@ -628,7 +680,7 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Dashboard Projets server running at http://localhost:${PORT}`);
-    console.log(`Projects root: ${PROJECTS_ROOT}`);
+    console.log(`Projects roots: ${rootPaths.join(', ')}`);
   });
 }
 
