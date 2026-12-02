@@ -22,6 +22,7 @@ export default function DetailPane({ currentPath, onClose, onRefresh, onOpenFile
   const [bgcolor, setBgcolor] = useState('');
   const [fgcolor, setFgcolor] = useState('');
   const [status, setStatus] = useState('active');
+  const [kanban, setKanban] = useState('todo');
   const [tagsStr, setTagsStr] = useState('');
   const [pinned, setPinned] = useState(false);
   const [order, setOrder] = useState(0);
@@ -49,6 +50,7 @@ export default function DetailPane({ currentPath, onClose, onRefresh, onOpenFile
           setBgcolor(data.bgcolor || '');
           setFgcolor(data.fgcolor || '');
           setStatus(data.status || 'active');
+          setKanban(data.kanban || 'todo');
           setTagsStr(Array.isArray(data.tags) ? data.tags.join(', ') : '');
           setPinned(!!data.pinned);
           setOrder(typeof data.order === 'number' ? data.order : 0);
@@ -81,6 +83,7 @@ export default function DetailPane({ currentPath, onClose, onRefresh, onOpenFile
         bgcolor: bgcolor || null,
         fgcolor: fgcolor || null,
         status,
+        kanban,
         tags,
         pinned,
         order: Number(order),
@@ -114,7 +117,6 @@ export default function DetailPane({ currentPath, onClose, onRefresh, onOpenFile
         throw new Error(errData.error?.message || 'Erreur');
       }
       onRefresh();
-      // reload folder data
       const updated = await (await fetch(`/api/folder/${currentPath}`)).json();
       setFolderData(updated);
     } catch (e: any) {
@@ -252,6 +254,33 @@ export default function DetailPane({ currentPath, onClose, onRefresh, onOpenFile
                     <option value="archived">Archivé</option>
                     <option value="idea">Idée</option>
                   </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Colonne Kanban</label>
+                  <select
+                    value={kanban}
+                    onChange={(e) => setKanban(e.target.value)}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="backlog">Backlog</option>
+                    <option value="todo">À faire</option>
+                    <option value="in_progress">En cours</option>
+                    <option value="review">En revue</option>
+                    <option value="done">Terminé</option>
+                    <option value="off">Masquer (off)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Ordre de tri</label>
+                  <input
+                    type="number"
+                    value={order}
+                    onChange={(e) => setOrder(parseInt(e.target.value) || 0)}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500"
+                  />
                 </div>
               </div>
 

@@ -1,0 +1,32 @@
+services:
+  dashboard:
+    build: .
+    container_name: projects-dashboard
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4310:4310"
+    user: "${UID:-1000}:${GID:-1000}"
+    volumes:
+      - "${PROJECTS_DIR:-./projects}:/projects:rw"
+    environment:
+      - PORT=4310
+      - HOSTNAME=0.0.0.0
+      - PROJECTS_ROOT=/projects
+      - CHOKIDAR_USEPOLLING=${CHOKIDAR_USEPOLLING:-0}
+      - TZ=Europe/Paris
+      - NEXT_TELEMETRY_DISABLED=1
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4310/api/health"]
+      interval: 30s
+      timeout: 5s
+      start-period: 15s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

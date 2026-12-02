@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Search, RefreshCw, FolderTree, PanelLeftClose, PanelLeft, Sparkles, Filter, ShieldCheck } from 'lucide-react';
+import { Search, RefreshCw, FolderTree, PanelLeftClose, PanelLeft, LayoutGrid, Kanban as KanbanIcon, Filter } from 'lucide-react';
 import TreePane from './components/TreePane';
 import IconGrid from './components/IconGrid';
+import KanbanBoard from './components/KanbanBoard';
 import DetailPane from './components/DetailPane';
 import FileViewerModal from './components/FileViewerModal';
 
@@ -11,6 +12,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [tagFilter, setTagFilter] = useState<string>('');
+  const [viewMode, setViewMode] = useState<'grid' | 'kanban'>('grid');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [scanning, setScanning] = useState<boolean>(false);
@@ -31,7 +33,6 @@ export default function App() {
   useEffect(() => {
     fetchTree();
 
-    // SSE connection
     const eventSource = new EventSource('/api/events');
 
     eventSource.onopen = () => {
@@ -94,6 +95,20 @@ export default function App() {
     }
   };
 
+  const handleUpdateKanban = async (path: string, newKanban: string) => {
+    try {
+      const res = await fetch(`/api/meta/${path}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kanban: newKanban }),
+      });
+      if (!res.ok) throw new Error('Erreur lors de la mise à jour du kanban');
+      fetchTree();
+    } catch (e: any) {
+      alert(e.message);
+    }
+  };
+
   // Collect all unique tags for filter
   const allTags: string[] = [];
   function collectTags(node: any) {
@@ -145,30 +160,62 @@ export default function App() {
           </div>
 
           <div className="flex items-center space-x-3">
+            {/* View Mode Switcher (Grid vs Kanban) */}
+            <div className="flex items-center bg-slate-800 border border-slate-700 rounded-xl p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className={`flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  viewMode === 'grid'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+                title="Vue Grille"
+              >
+                <LayoutGrid size={14} />
+                <span className="hidden sm:inline">Grille</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('kanban')}
+                className={`flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  viewMode === 'kanban'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+                title="Vue Tableau Kanban"
+              >
+                <KanbanIcon size={14} />
+                <span className="hidden sm:inline">Kanban</span>
+              </button>
+            </div>
+
             {/* Search Input */}
-            <div className="relative w-64">
+            <div className="relative w-56">
               <Search className="absolute left-3 top-2.5 text-slate-500" size={16} />
               <input
                 type="text"
-                placeholder="Rechercher un projet..."
+                placeholder="Rechercher..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
               />
             </div>
 
-            {/* Status Filter */}
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-            >
-              <option value="all">Tous statuts</option>
-              <option value="active">Actif</option>
-              <option value="paused">En pause</option>
-              <option value="archived">Archivé</option>
-              <option value="idea">Idée</option>
-            </select>
+            {/* Status Filter (only in grid mode) */}
+            {viewMode === 'grid' && (
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+              >
+                <option value="all">Tous statuts</option>
+                <option value="active">Actif</option>
+                <option value="paused">En pause</option>
+                <option value="archived">Archivé</option>
+                <option value="idea">Idée</option>
+              </select>
+            )}
 
             {/* Rescan Button */}
             <button
@@ -185,7 +232,7 @@ export default function App() {
         </header>
 
         {/* Tag filter bar if tags exist */}
-        {allTags.length > 0 && (
+        {allTags.length > 0 && viewMode === 'grid' && (
           <div className="bg-slate-900/50 border-b border-slate-800 px-6 py-2 flex items-center space-x-2 overflow-x-auto shrink-0">
             <span className="text-[11px] font-semibold text-slate-500 uppercase flex items-center gap-1 mr-1">
               <Filter size={12} /> Tags:
@@ -214,17 +261,27 @@ export default function App() {
           </div>
         )}
 
-        {/* Main Grid View */}
+        {/* Main View Area */}
         {tree && (
-          <IconGrid
-            nodes={tree}
-            currentPath={currentPath}
-            onSelectPath={(path) => setCurrentPath(path)}
-            onCreateMeta={handleCreateMeta}
-            searchQuery={searchQuery}
-            statusFilter={statusFilter}
-            tagFilter={tagFilter}
-          />
+          viewMode === 'grid' ? (
+            <IconGrid
+              nodes={tree}
+              currentPath={currentPath}
+              onSelectPath={(path) => setCurrentPath(path)}
+              onCreateMeta={handleCreateMeta}
+              searchQuery={searchQuery}
+              statusFilter={statusFilter}
+              tagFilter={tagFilter}
+            />
+          ) : (
+            <KanbanBoard
+              tree={tree}
+              onSelectPath={(path) => setCurrentPath(path)}
+              onCreateMeta={handleCreateMeta}
+              onUpdateKanban={handleUpdateKanban}
+              searchQuery={searchQuery}
+            />
+          )
         )}
       </div>
 

@@ -222,6 +222,8 @@ function readFolderMeta(dirPath: string, relPath: string) {
   const order = typeof meta.order === 'number' ? meta.order : 0;
   const hidden = !!meta.hidden;
 
+  const kanban = meta.kanban || (status === 'paused' ? 'paused' : status === 'archived' ? 'done' : 'todo');
+
   return {
     name: folderName,
     path: relPath,
@@ -232,6 +234,7 @@ function readFolderMeta(dirPath: string, relPath: string) {
     body,
     notes: meta.notes || '',
     status,
+    kanban,
     tags,
     icon,
     bgcolor,
